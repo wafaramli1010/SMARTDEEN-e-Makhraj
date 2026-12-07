@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "909711671923",
+    "project_id": "e-makhraj-c172a",
+    "storage_bucket": "e-makhraj-c172a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:909711671923:android:5a9445664deffb152c2006",
+        "android_client_info": {
+          "package_name": "com.iasdo.e_Makhraj"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgihuHmsg4YonQxolPcII4QiR-no_ie0I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
