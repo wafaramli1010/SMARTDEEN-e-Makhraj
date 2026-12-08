@@ -15,15 +15,11 @@ html, body {
   padding: 0;
   width: 100%;
   min-height: 100vh;
-  background-color: #0d1b2a;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  background-color: #e9def7;
   overflow-x: hidden;
 }
 
 #root {
   width: 100%;
-  display: flex;
-  justify-content: center;
+  min-height: 100vh;
 }

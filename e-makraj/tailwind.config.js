@@ -14,6 +14,7 @@ export default {
       },
       fontFamily: {
         arabic: ['"Amiri"', "serif"],
+        nunito: ['"Nunito"', "sans-serif"],
       },
     },
   },
