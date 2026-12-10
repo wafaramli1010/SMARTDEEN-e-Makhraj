@@ -35,6 +35,7 @@ import dalVideo from '../media/dal.mp4';
 import dzalVideo from '../media/dzal.mp4';
 
 interface KeliruProps {
+  userId: string;
   onBack?: () => void;
   onNavigateToSettings?: () => void;
 }
@@ -197,6 +198,7 @@ function classificationStyle(value: PairClassification) {
 }
 
 export default function KeliruRoute({
+  userId,
   onBack,
   onNavigateToSettings,
 }: KeliruProps) {
@@ -221,6 +223,7 @@ export default function KeliruRoute({
   const [showResultModal, setShowResultModal] =
     useState(false);
 
+  const [recordSaveError, setRecordSaveError] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
   const controllerRef =
@@ -338,6 +341,7 @@ export default function KeliruRoute({
     pauseVideos();
 
     setErrorMessage('');
+    setRecordSaveError('');
     setAssessment(null);
     setShowResultModal(false);
     setVoiceLevel(0);
@@ -478,6 +482,7 @@ export default function KeliruRoute({
     pauseVideos();
 
     setErrorMessage('');
+    setRecordSaveError('');
     setAssessment(null);
     setShowResultModal(false);
 
@@ -531,20 +536,25 @@ export default function KeliruRoute({
         result.classification !== 'not-evaluated' &&
         result.score !== null
       ) {
-        addRekodEntry({
-          category: 'keliru',
-          title: `Pasangan Keliru: ${pair.title}`,
-          score: result.score,
-          status:
-            result.classification === 'accurate'
-              ? 'Kedua-dua Sebutan Tepat'
-              : 'Perlu Latihan Lanjut',
-          detail:
-            `${pair.left.label}: ${result.left.score}%. ` +
-            `${pair.right.label}: ${result.right.score}%. ` +
-            `${result.comparison} ` +
-            `Cadangan: ${result.suggestion}`,
-        });
+        try {
+          addRekodEntry(userId, {
+            category: 'keliru',
+            title: `Pasangan Keliru: ${pair.title}`,
+            score: result.score,
+            status:
+              result.classification === 'accurate'
+                ? 'Kedua-dua Sebutan Tepat'
+                : 'Perlu Latihan Lanjut',
+            detail:
+              `${pair.left.label}: ${result.left.score}%. ` +
+              `${pair.right.label}: ${result.right.score}%. ` +
+              `${result.comparison} ` +
+              `Cadangan: ${result.suggestion}`,
+          });
+        } catch (saveError) {
+          console.error('Gagal menyimpan rekod Pasangan Keliru:', saveError);
+          setRecordSaveError('Penilaian selesai, tetapi rekod tidak dapat disimpan.');
+        }
       }
     } catch (error) {
       if (session !== sessionRef.current) return;
@@ -1011,6 +1021,12 @@ export default function KeliruRoute({
             <p className="text-[9px] text-slate-500 text-center leading-relaxed">
               {assessment.disclaimer}
             </p>
+
+            {recordSaveError && (
+              <p role="alert" className="text-[10px] text-amber-800 text-center">
+                {recordSaveError}
+              </p>
+            )}
 
             {assessment.classification === 'not-evaluated' && (
               <p className="text-[9px] text-amber-700 text-center">

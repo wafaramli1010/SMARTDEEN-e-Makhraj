@@ -14,6 +14,7 @@ import {
 import { assessAudioWithGemini, type GeminiAssessmentResult } from '../lib/geminiAssessment';
 import { addRekodEntry } from '../lib/rekodStore';
 interface SemakProps {
+  userId: string;
   onBack?: () => void;
   onNavigateToSettings?: () => void;
 }
@@ -98,7 +99,7 @@ const semuaHurufHijaiyah: HurufItem[] = [
 
 const SOUND_ACTIVE_THRESHOLD = 16;
 
-export default function SemakRoute({ onBack, onNavigateToSettings }: SemakProps) {
+export default function SemakRoute({ userId, onBack, onNavigateToSettings }: SemakProps) {
   const [selectedId, setSelectedId] = useState<string>('ha-pedas');
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceLevel, setVoiceLevel] = useState<number>(0);
@@ -112,6 +113,7 @@ export default function SemakRoute({ onBack, onNavigateToSettings }: SemakProps)
   const assessmentAbortRef = useRef<AbortController | null>(null);
 
   const [showResultModal, setShowResultModal] = useState<boolean>(false);
+  const [recordSaveError, setRecordSaveError] = useState('');
   const [resultData, setResultData] = useState<{
     title: string;
     durationText: string;
@@ -286,6 +288,7 @@ export default function SemakRoute({ onBack, onNavigateToSettings }: SemakProps)
     const sessionId = recordingSessionIdRef.current;
 
     if (!window.confirm("Rakaman suara anda akan dihantar ke perkhidmatan Google Gemini untuk penilaian AI. Teruskan?")) return;
+    setRecordSaveError('');
     setAssessment(null);
     clearRecordedAudio();
     setShowResultModal(false);
@@ -342,16 +345,21 @@ export default function SemakRoute({ onBack, onNavigateToSettings }: SemakProps)
   ai.classification !== 'not-evaluated' &&
   ai.score !== null
 ) {
-  addRekodEntry({
-    category: 'semak',
-    title: `Semak Kendiri: ${targetHuruf.char} (${targetHuruf.name})`,
-    score: ai.score,
-    status:
-      ai.classification === 'accurate'
-        ? 'Sebutan Tepat'
-        : 'Sebutan Kurang Tepat',
-    detail: `${ai.feedback} Cadangan: ${ai.suggestion}`,
-  });
+  try {
+    addRekodEntry(userId, {
+      category: 'semak',
+      title: `Semak Kendiri: ${targetHuruf.char} (${targetHuruf.name})`,
+      score: ai.score,
+      status:
+        ai.classification === 'accurate'
+          ? 'Sebutan Tepat'
+          : 'Sebutan Kurang Tepat',
+      detail: `${ai.feedback} Cadangan: ${ai.suggestion}`,
+    });
+  } catch (saveError) {
+    console.error('Gagal menyimpan rekod Semak Kendiri:', saveError);
+    setRecordSaveError('Penilaian selesai, tetapi rekod tidak dapat disimpan.');
+  }
 }
             setResultData({ ...base,
               status: ai.classification === 'accurate' ? 'Sebutan Tepat' :
@@ -680,6 +688,11 @@ export default function SemakRoute({ onBack, onNavigateToSettings }: SemakProps)
               {renderItalicTerms(resultData.feedback)}
               {assessment && <div className="mt-2"><strong>Cadangan Penambahbaikan:</strong><p>{renderItalicTerms(assessment.suggestion)}</p><p className="mt-2 text-[10px] text-slate-500">{assessment.disclaimer}</p></div>}
             </div>
+            {recordSaveError && (
+              <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
+                {recordSaveError}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <button

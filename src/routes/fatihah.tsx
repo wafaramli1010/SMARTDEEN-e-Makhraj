@@ -14,6 +14,7 @@ import {
 } from '../lib/geminiAssessment';
 
 interface FatihahProps {
+  userId: string;
   onBack?: () => void;
   onNavigateToSettings?: () => void;
 }
@@ -169,6 +170,7 @@ const fatihahAyats = [
 
 
 export default function FatihahRoute({
+  userId,
   onBack,
   onNavigateToSettings,
 }: FatihahProps) {
@@ -185,6 +187,7 @@ export default function FatihahRoute({
 
   const [recordingUrl, setRecordingUrl] = useState('');
   const [showResultModal, setShowResultModal] = useState(false);
+  const [recordSaveError, setRecordSaveError] = useState('');
 
   const [scoreResult, setScoreResult] = useState<{
     label: string;
@@ -327,6 +330,7 @@ export default function FatihahRoute({
 
     if (!consent) return;
 
+    setRecordSaveError('');
     cancelRecordingSilently();
 
     const session = sessionRef.current;
@@ -427,16 +431,21 @@ export default function FatihahRoute({
             ai.classification !== 'not-evaluated' &&
             ai.score !== null
           ) {
-            addRekodEntry({
-              category: 'fatihah',
-              title: label,
-              score: ai.score,
-              status,
-              detail:
-                ai.feedback +
-                ' Cadangan: ' +
-                ai.suggestion,
-            });
+            try {
+              addRekodEntry(userId, {
+                category: 'fatihah',
+                title: label,
+                score: ai.score,
+                status,
+                detail:
+                  ai.feedback +
+                  ' Cadangan: ' +
+                  ai.suggestion,
+              });
+            } catch (saveError) {
+              console.error('Gagal menyimpan rekod Al-Fatihah:', saveError);
+              setRecordSaveError('Penilaian selesai, tetapi rekod tidak dapat disimpan.');
+            }
           }
 
           setShowResultModal(true);
@@ -794,6 +803,11 @@ export default function FatihahRoute({
     <strong>Cadangan:</strong> {scoreResult.suggestion}
   </p>
 </div>
+{recordSaveError && (
+  <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800">
+    {recordSaveError}
+  </div>
+)}
 
 {recordingUrl && (
   <button

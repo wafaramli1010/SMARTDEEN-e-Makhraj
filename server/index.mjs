@@ -2,6 +2,10 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
+import {
+  normalizeArabicLetter,
+  reconcilePairAssessment,
+} from "./pairAssessment.mjs";
 
 dotenv.config({ path: ".env.local" });
 
@@ -227,65 +231,6 @@ bukan pengesahan ketepatan makhraj oleh guru tajwid.
     });
   }
 });
-function normalizeArabicLetter(value) {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .replace(/\u0640/g, "")
-    .replace(/[\u064B-\u065F\u0670]/g, "")
-    .trim()
-    .split(/\s+/)[0];
-}
-
-function reconcilePairAssessment(blind, assessed, target) {
-  const expected = normalizeArabicLetter(target);
-  const detected = normalizeArabicLetter(
-    blind.recognizedLetter
-  );
-
-  if (blind.status !== "recognized") {
-    return {
-      score: null,
-      classification: "not-evaluated",
-      feedback:
-        blind.status === "no-speech"
-          ? "Tiada sebutan yang jelas dikesan dalam rakaman."
-          : "AI belum dapat mengenal pasti huruf dengan yakin.",
-      suggestion: `Rakam semula sebutan ${target} dengan jelas.`,
-    };
-  }
-
-  if (detected !== expected) {
-    const feedback =
-      `AI mengesan bunyi yang menyerupai huruf ${detected}, ` +
-      `sedangkan huruf sasaran ialah ${expected}. ` +
-      "Sebutan mungkin tidak sepadan dengan huruf sasaran.";
-
-    const suggestion =
-      `Dengar semula video rujukan ${target} ` +
-      "dan latih perbezaan bunyi kedua-dua huruf.";
-
-    if (assessed.classification === "inaccurate") {
-      return {
-        score: assessed.score,
-        classification: "inaccurate",
-        feedback,
-        suggestion,
-      };
-    }
-
-    return {
-      score: null,
-      classification: "not-evaluated",
-      feedback:
-        feedback +
-        " Kedua-dua kaedah AI memberikan penilaian yang bercanggah.",
-      suggestion,
-    };
-  }
-
-  return assessed;
-}
-
 async function recognizePairBlind(left, right) {
   const prompt = `
 Anda ialah pembantu pengecaman bunyi huruf Arab.
@@ -293,12 +238,25 @@ Anda ialah pembantu pengecaman bunyi huruf Arab.
 Dengar rakaman A dan rakaman B secara berasingan.
 
 Anda tidak diberikan huruf sasaran.
-Kenal pasti huruf berdasarkan bunyi sebenar sahaja.
+Kenal pasti identiti huruf dengan mendengar keseluruhan sebutan.
+Pengguna mungkin menyebut nama huruf, bukan bunyi huruf secara terasing.
 
 Arahan penting:
 - Jangan menganggap kedua-dua rakaman mengandungi
   huruf yang berbeza.
 - Kedua-dua rakaman mungkin mengandungi huruf sama.
+- Jika nama huruf "Alif" disebut dengan jelas, kenal pasti
+  identiti huruf itu sebagai Alif (ا), walaupun nama tersebut
+  bermula dengan bunyi glotal. Pulangkan recognizedLetter "ا",
+  recognitionKind "letter-name" dan spokenName "Alif".
+- Hamzah (ء) ialah identiti huruf berasingan. Jangan menukar
+  nama Alif menjadi Hamzah atau menganggap semua bentuk Alif
+  dan Hamzah setara. Jika nama "Hamzah" disebut dengan jelas,
+  pulangkan identiti ء dan spokenName "Hamzah".
+- Jangan tandakan recognitionKind "letter-name" melainkan
+  nama huruf dapat dikenal pasti daripada keseluruhan rakaman.
+- Bagi bunyi huruf yang dikenal pasti tanpa nama huruf penuh,
+  gunakan recognitionKind "letter-sound" dan spokenName null.
 - Jangan meneka jika bunyi tidak jelas.
 - Jika senyap atau hanya hingar, gunakan "no-speech".
 - Jika terdapat bunyi tetapi huruf tidak dapat
@@ -319,11 +277,15 @@ Pulangkan JSON sahaja:
   "left": {
     "status": "uncertain",
     "recognizedLetter": null,
+    "recognitionKind": "uncertain",
+    "spokenName": null,
     "observation": ""
   },
   "right": {
     "status": "uncertain",
     "recognizedLetter": null,
+    "recognitionKind": "uncertain",
+    "spokenName": null,
     "observation": ""
   },
   "comparison": ""
@@ -364,15 +326,23 @@ Pulangkan JSON sahaja:
 
   const validRecognition = (item) =>
     item &&
-    ["recognized", "uncertain", "no-speech"]
-      .includes(item.status) &&
+    ["recognized", "uncertain", "no-speech"].includes(item.status) &&
     typeof item.observation === "string" &&
     (
       item.status === "recognized"
         ? typeof item.recognizedLetter === "string" &&
-          /^[ءاأإآبتثجحخدذرزسشصضطظعغفقكلمنهويى]$/
-            .test(item.recognizedLetter)
-        : item.recognizedLetter === null
+          /^[ءاأإآبتثجحخدذرزسشصضطظعغفقكلمنهويى]$/.test(item.recognizedLetter) &&
+          (
+            item.recognitionKind === "letter-name"
+              ? typeof item.spokenName === "string" &&
+                item.spokenName.trim().length > 0 &&
+                item.spokenName.length <= 40
+              : item.recognitionKind === "letter-sound" &&
+                item.spokenName === null
+          )
+        : item.recognizedLetter === null &&
+          item.recognitionKind === "uncertain" &&
+          item.spokenName === null
     );
 
   if (
@@ -453,6 +423,13 @@ dapat dipastikan hanya melalui audio.
 
 Jika salah satu rakaman tidak dapat dinilai,
 jelaskan bahawa perbandingan belum lengkap.
+
+Jika pengguna menyebut nama huruf sasaran, nilai identiti
+nama itu berdasarkan keseluruhan sebutan. Alif (ا) dan
+Hamzah (ء) ialah huruf berasingan; jangan menganggap bunyi
+glotal pada awal nama "Alif" sebagai bukti bahawa sasaran
+sebenarnya Hamzah. Jika nama atau identiti tidak jelas,
+gunakan "not-evaluated".
 
 Gunakan klasifikasi:
 - accurate

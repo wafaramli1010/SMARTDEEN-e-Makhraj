@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { getCurrentUser } from './lib/auth';
+import { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
+import { auth } from './firebase';
 import AuthRoute from './routes/auth';
 
 import IndexRoute from './routes/index';
@@ -12,29 +13,94 @@ import TetapanRoute from './routes/tetapan';
 import BottomNav from './components/BottomNav';
 
 export default function App() {
-  const [user, setUser] = useState<any>(() => getCurrentUser());
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [currentPath, setCurrentPath] = useState<string>('/');
   const [previousPath, setPreviousPath] = useState<string>('/');
 
+  useEffect(() => {
+    return onAuthStateChanged(
+      auth,
+      (firebaseUser) => {
+        setUser(firebaseUser);
+        setAuthError('');
+        setAuthReady(true);
+
+        if (firebaseUser) {
+          const email = firebaseUser.email ?? '';
+          const loginType = firebaseUser.providerData.some(
+            (provider) => provider.providerId === 'google.com',
+          )
+            ? 'Google'
+            : 'Email';
+
+          localStorage.setItem(
+            'emakhraj_user',
+            JSON.stringify({
+              uid: firebaseUser.uid,
+              email,
+              name: firebaseUser.displayName || email.split('@')[0] || 'Pengguna',
+              loginType,
+            }),
+          );
+        } else {
+          localStorage.removeItem('emakhraj_user');
+        }
+      },
+      (error) => {
+        console.error('Firebase session listener failed:', error);
+        setAuthError('Sesi Firebase tidak dapat disahkan. Sila muat semula.');
+        setAuthReady(true);
+      },
+    );
+  }, []);
+
   const handleLoginSuccess = () => {
-    const saved = localStorage.getItem('emakhraj_user');
-    const parsed = saved ? JSON.parse(saved) : null;
-    setUser(getCurrentUser() || parsed || { name: 'Pengguna', email: 'penguji@emakhraj.com' });
+    setAuthError('');
     setCurrentPath('/');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    setAuthError('');
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error('Firebase sign-out failed:', error);
+      setAuthError('Log keluar gagal. Sila cuba lagi.');
+      return;
+    }
+
     localStorage.removeItem('emakhraj_user');
     localStorage.removeItem('emakhraj_session');
     localStorage.removeItem('isLoggedIn');
-    sessionStorage.clear();
-    setUser(null);
+    sessionStorage.removeItem('emakhraj_session');
     setPreviousPath('/');
     setCurrentPath('/');
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen w-full bg-[#0d1b2a] flex items-center justify-center text-white">
+        Memuatkan sesi...
+      </div>
+    );
+  }
+
   if (!user) {
-    return <AuthRoute onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <>
+        <AuthRoute onLoginSuccess={handleLoginSuccess} />
+        {authError && (
+          <div
+            role="alert"
+            className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-rose-100 px-4 py-3 text-sm text-rose-800 shadow-lg"
+          >
+            {authError}
+          </div>
+        )}
+      </>
+    );
   }
 
   const handleNavigate = (path: string) => {
@@ -46,6 +112,11 @@ export default function App() {
     <div className="min-h-screen w-full bg-[#0d1b2a] flex justify-center items-center py-3">
       {/* Bingkai Skrin Telefon Bersaiz Standard Android */}
       <div className="flex flex-col h-[760px] w-full max-w-[390px] bg-[#edf4f9] relative overflow-hidden shadow-2xl rounded-[32px] border border-slate-700/40">
+        {authError && (
+          <div role="alert" className="absolute top-2 left-2 right-2 z-50 rounded-lg bg-rose-100 px-3 py-2 text-xs text-rose-800">
+            {authError}
+          </div>
+        )}
         
         {/* Bahagian Kandungan */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
@@ -65,6 +136,7 @@ export default function App() {
 
           {currentPath === '/semak' && (
             <SemakRoute 
+              userId={user.uid}
               onBack={() => handleNavigate('/')} 
               onNavigateToSettings={() => handleNavigate('/tetapan')}
             />
@@ -72,6 +144,7 @@ export default function App() {
 
           {currentPath === '/rekod' && (
             <RekodRoute 
+              userId={user.uid}
               onBack={() => handleNavigate('/')} 
               onNavigateToSettings={() => handleNavigate('/tetapan')}
               onNavigate={handleNavigate}
@@ -80,6 +153,7 @@ export default function App() {
 
           {currentPath === '/keliru' && (
             <KeliruRoute 
+              userId={user.uid}
               onBack={() => handleNavigate('/')} 
               onNavigateToSettings={() => handleNavigate('/tetapan')}
             />
@@ -87,6 +161,7 @@ export default function App() {
 
           {currentPath === '/fatihah' && (
             <FatihahRoute 
+              userId={user.uid}
               onBack={() => handleNavigate('/')} 
               onNavigateToSettings={() => handleNavigate('/tetapan')}
             />

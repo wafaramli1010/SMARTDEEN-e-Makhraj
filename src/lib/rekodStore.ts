@@ -10,54 +10,49 @@ export interface RekodEntry {
   timestamp: string;
 }
 
-const STORAGE_KEY = 'emakhraj_rekod_history_v1';
+const STORAGE_KEY_PREFIX = 'emakhraj_rekod_history_v2';
 
-const defaultRekod: RekodEntry[] = [
-  {
-    id: 'init-fatihah-1',
-    category: 'fatihah',
-    title: 'AYAT 1: BISMILLAH',
-    score: 95,
-    status: 'Cemerlang (Mumtaz)',
-    detail: 'Sebutan lafaz Allah dan mad akhir ayat terkawal.',
-    timestamp: 'Rekod Rujukan',
-  },
-  {
-    id: 'init-semak-1',
-    category: 'semak',
-    title: 'Semak Kendiri Makhraj & Sifat',
-    score: 80,
-    status: 'Baik (Jayyid)',
-    detail: '3/5 huruf makhraj disahkan kendiri.',
-    timestamp: 'Rekod Rujukan',
-  },
-  {
-    id: 'init-keliru-1',
-    category: 'keliru',
-    title: 'Pasangan Keliru: ح vs هـ',
-    score: 90,
-    status: 'Tepat',
-    detail: 'Membezakan ha pedas tengah kerongkong dan ha pangkal kerongkong.',
-    timestamp: 'Rekod Rujukan',
-  },
-];
-
-export function getRekodList(): RekodEntry[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultRekod));
-      return defaultRekod;
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : defaultRekod;
-  } catch {
-    return defaultRekod;
+function getStorageKey(userId: string): string {
+  const normalizedUserId = userId.trim();
+  if (!normalizedUserId) {
+    throw new Error('Firebase UID diperlukan untuk mengakses rekod.');
   }
+  return `${STORAGE_KEY_PREFIX}:${encodeURIComponent(normalizedUserId)}`;
 }
 
-export function addRekodEntry(entry: Omit<RekodEntry, 'id' | 'timestamp'>): RekodEntry[] {
-  const current = getRekodList();
+function isRekodEntry(value: unknown): value is RekodEntry {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.id === 'string' &&
+    (item.category === 'keliru' || item.category === 'semak' || item.category === 'fatihah') &&
+    typeof item.title === 'string' &&
+    typeof item.score === 'number' &&
+    Number.isFinite(item.score) &&
+    typeof item.status === 'string' &&
+    typeof item.detail === 'string' &&
+    typeof item.timestamp === 'string'
+  );
+}
+
+export function getRekodList(userId: string): RekodEntry[] {
+  const raw = localStorage.getItem(getStorageKey(userId));
+  if (!raw) return [];
+
+  const parsed: unknown = JSON.parse(raw);
+
+  if (!Array.isArray(parsed) || !parsed.every(isRekodEntry)) {
+    throw new Error('Format rekod pencapaian tidak sah.');
+  }
+  return parsed as RekodEntry[];
+}
+
+export function addRekodEntry(
+  userId: string,
+  entry: Omit<RekodEntry, 'id' | 'timestamp'>,
+): RekodEntry[] {
+  const storageKey = getStorageKey(userId);
+  const current = getRekodList(userId);
   const nowLabel = new Date().toLocaleString('ms-MY', {
     day: '2-digit',
     month: 'short',
@@ -72,19 +67,11 @@ export function addRekodEntry(entry: Omit<RekodEntry, 'id' | 'timestamp'>): Reko
   };
 
   const updated = [newItem, ...current].slice(0, 50);
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  } catch {
-    // abaikan ralat storan penuh
-  }
+  localStorage.setItem(storageKey, JSON.stringify(updated));
   return updated;
 }
 
-export function clearRekodList(): RekodEntry[] {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // abaikan
-  }
+export function clearRekodList(userId: string): RekodEntry[] {
+  localStorage.removeItem(getStorageKey(userId));
   return [];
 }

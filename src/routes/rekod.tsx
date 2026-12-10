@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, Settings, Award, Trash2, BookOpen, CheckSquare, GitCompare } from 'lucide-react';
 import bgImage from '../assets/background.jpeg';
 import { getRekodList, clearRekodList } from '../lib/rekodStore';
 import type { RekodEntry, RekodCategory } from '../lib/rekodStore';
 
 interface RekodProps {
+  userId: string;
   onBack?: () => void;
   onNavigateToSettings?: () => void;
   onNavigate?: (path: string) => void;
@@ -36,16 +37,26 @@ const categoryMeta: Record<
 const getScoreColorClass = (score: number) =>
   score <= 50 ? 'text-rose-600' : 'text-emerald-600';
 
-export default function RekodRoute({ onBack, onNavigateToSettings, onNavigate }: RekodProps) {
-  const [records, setRecords] = useState<RekodEntry[]>([]);
+export default function RekodRoute({ userId, onBack, onNavigateToSettings, onNavigate }: RekodProps) {
+  const [storedState, setStoredState] = useState(() => loadRecords(userId));
+  const state = useMemo(
+    () => storedState.userId === userId ? storedState : loadRecords(userId),
+    [storedState, userId],
+  );
+  const records = state.records;
   const [filter, setFilter] = useState<FilterType>('semua');
-
-  useEffect(() => {
-    setRecords(getRekodList());
-  }, []);
+  const storageError = state.error;
 
   const handleClear = () => {
-    setRecords(clearRekodList());
+    try {
+      setStoredState({ userId, records: clearRekodList(userId), error: '' });
+    } catch (error) {
+      console.error('Gagal memadam rekod pencapaian pengguna:', error);
+      setStoredState({
+        ...state,
+        error: 'Rekod tidak dapat dipadam. Sila cuba lagi.',
+      });
+    }
   };
 
   const filteredRecords =
@@ -102,6 +113,12 @@ export default function RekodRoute({ onBack, onNavigateToSettings, onNavigate }:
             <Settings className="w-4 h-4" />
           </button>
         </div>
+
+        {storageError && (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] text-rose-700">
+            {storageError}
+          </div>
+        )}
 
         {/* Ringkasan 3 Bahagian */}
         <div className="bg-white border border-purple-200 rounded-[24px] p-3 shadow-sm space-y-2">
@@ -250,4 +267,17 @@ export default function RekodRoute({ onBack, onNavigateToSettings, onNavigate }:
       </div>
     </div>
   );
+}
+
+function loadRecords(userId: string) {
+  try {
+    return { userId, records: getRekodList(userId), error: '' };
+  } catch (error) {
+    console.error('Gagal memuat rekod pencapaian pengguna:', error);
+    return {
+      userId,
+      records: [] as RekodEntry[],
+      error: 'Rekod tidak dapat dimuat. Sila muat semula halaman.',
+    };
+  }
 }
