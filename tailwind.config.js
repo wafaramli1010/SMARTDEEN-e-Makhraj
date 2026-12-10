@@ -13,6 +13,7 @@ export default {
         "mint-strong": "#C8E6C9",
       },
       fontFamily: {
+        nunito: ["Nunito", "sans-serif"],
         arabic: ['"Amiri"', "serif"],
       },
     },
