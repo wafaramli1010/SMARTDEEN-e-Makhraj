@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { FirebaseError } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
@@ -7,9 +8,14 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   updateProfile,
+  type UserCredential,
 } from "firebase/auth";
 import { AlertCircle, Mail, Lock, Eye, EyeOff, LoaderCircle, UserRound } from "lucide-react";
 import { auth } from "../firebase";
+import {
+  MissingGoogleWebClientIdError,
+  signInWithNativeGoogle,
+} from "../lib/nativeGoogleAuth";
 import emakrajCalligraphy from "../assets/emakhraj-calligraphy.png";
 import bgImage from "../assets/background.jpeg";
 
@@ -99,12 +105,21 @@ export default function AuthRoute({ onLoginSuccess }: AuthProps) {
     setIsLoading(true);
 
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const credential = await signInWithPopup(auth, provider);
+      let credential: UserCredential;
+      if (Capacitor.getPlatform() === "android") {
+        credential = await signInWithNativeGoogle();
+      } else {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        credential = await signInWithPopup(auth, provider);
+      }
       completeLogin(credential.user, "Google");
     } catch (error) {
-      setErrorMessage(getAuthErrorMessage(error));
+      setErrorMessage(
+        error instanceof MissingGoogleWebClientIdError
+          ? error.message
+          : getAuthErrorMessage(error),
+      );
     } finally {
       setIsLoading(false);
     }

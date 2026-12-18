@@ -37,6 +37,34 @@ const categoryMeta: Record<
 const getScoreColorClass = (score: number) =>
   score <= 50 ? 'text-rose-600' : 'text-emerald-600';
 
+const getStatusColorClass = (status: string) => {
+  const matchedStatus = status.trim().toLowerCase();
+
+  if (
+    [
+      'sebutan sepadan',
+      'sebutan tepat',
+      'kedua-dua sebutan tepat',
+      'bacaan sepadan',
+    ].includes(matchedStatus)
+  ) {
+    return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+  }
+
+  if (
+    [
+      'sebutan kurang sepadan',
+      'sebutan kurang tepat',
+      'perlu latihan lanjut',
+      'perlu pembetulan sebutan',
+    ].includes(matchedStatus)
+  ) {
+    return 'text-amber-800 bg-amber-50 border-amber-200';
+  }
+
+  return 'text-slate-600 bg-slate-50 border-slate-200';
+};
+
 export default function RekodRoute({ userId, onBack, onNavigateToSettings, onNavigate }: RekodProps) {
   const [storedState, setStoredState] = useState(() => loadRecords(userId));
   const state = useMemo(
@@ -254,7 +282,7 @@ export default function RekodRoute({ userId, onBack, onNavigateToSettings, onNav
                       <p className="text-[10px] text-slate-600 font-medium leading-snug">
                         {item.detail}
                       </p>
-                      <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex-shrink-0">
+                      <span className={`text-[9px] font-bold border px-2 py-0.5 rounded-full flex-shrink-0 ${getStatusColorClass(item.status)}`}>
                         {item.status}
                       </span>
                     </div>

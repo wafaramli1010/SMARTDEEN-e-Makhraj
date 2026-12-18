@@ -21,6 +21,15 @@ dist-ssr
 *.old
 *.orig
 *~
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+*service-account*.json
+**/secrets/**
+**/credentials/**
 experimental/
 experiments/
 calibration/

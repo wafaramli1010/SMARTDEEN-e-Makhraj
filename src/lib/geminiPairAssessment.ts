@@ -1,30 +1,24 @@
 
 import type { RecordedAudioResult } from './audioEngine';
+import {
+  isValidPairAssessmentResponse,
+  type AssessmentClassification,
+  type PairAssessmentResponseShape,
+  type PairLetterResponseShape,
+} from './assessmentResponse';
+import {
+  getFirebaseIdToken,
+  getGeminiApiUrl,
+} from './geminiApi';
 
 export type PairClassification =
-  | 'accurate'
-  | 'inaccurate'
-  | 'not-evaluated';
+  AssessmentClassification;
 
-export interface PairLetterAssessment {
-  score: number | null;
-  classification: PairClassification;
-  feedback: string;
-  suggestion: string;
-}
+export type PairLetterAssessment =
+  PairLetterResponseShape;
 
-export interface GeminiPairAssessmentResult {
-  success: true;
-  source: string;
-  model: string;
-  left: PairLetterAssessment;
-  right: PairLetterAssessment;
-  score: number | null;
-  classification: PairClassification;
-  comparison: string;
-  suggestion: string;
-  disclaimer: string;
-}
+export type GeminiPairAssessmentResult =
+  PairAssessmentResponseShape;
 
 interface PairRecording {
   recording: RecordedAudioResult;
@@ -38,8 +32,7 @@ interface AssessPairOptions {
   signal?: AbortSignal;
 }
 
-const API_URL =
-  'http://127.0.0.1:3001/api/assess-pair';
+const API_URL = getGeminiApiUrl('/api/assess-pair');
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -86,49 +79,6 @@ async function prepareRecording(item: PairRecording) {
   };
 }
 
-function isValidClassification(
-  value: unknown
-): value is PairClassification {
-  return (
-    value === 'accurate' ||
-    value === 'inaccurate' ||
-    value === 'not-evaluated'
-  );
-}
-
-function isValidScore(
-  score: unknown,
-  classification: PairClassification
-): boolean {
-  if (classification === 'not-evaluated') {
-    return score === null;
-  }
-
-  return (
-    typeof score === 'number' &&
-    Number.isFinite(score) &&
-    score >= 0 &&
-    score <= 100
-  );
-}
-
-function isValidLetter(
-  value: unknown
-): value is PairLetterAssessment {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-
-  const item = value as Record<string, unknown>;
-
-  return (
-    isValidClassification(item.classification) &&
-    isValidScore(item.score, item.classification) &&
-    typeof item.feedback === 'string' &&
-    typeof item.suggestion === 'string'
-  );
-}
-
 export async function assessPairWithGemini(
   options: AssessPairOptions
 ): Promise<GeminiPairAssessmentResult> {
@@ -137,10 +87,13 @@ export async function assessPairWithGemini(
     prepareRecording(options.right),
   ]);
 
+  const idToken = await getFirebaseIdToken();
+
   const response = await fetch(API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
     },
     body: JSON.stringify({
       left,
@@ -160,17 +113,7 @@ export async function assessPairWithGemini(
     );
   }
 
-  if (
-    !isValidLetter(data.left) ||
-    !isValidLetter(data.right) ||
-    !isValidClassification(data.classification) ||
-    !isValidScore(data.score, data.classification) ||
-    typeof data.source !== 'string' ||
-    typeof data.model !== 'string' ||
-    typeof data.comparison !== 'string' ||
-    typeof data.suggestion !== 'string' ||
-    typeof data.disclaimer !== 'string'
-  ) {
+  if (!isValidPairAssessmentResponse(data)) {
     throw new Error(
       'Respons penilaian pasangan huruf tidak sah.'
     );

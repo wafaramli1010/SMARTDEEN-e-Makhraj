@@ -180,8 +180,8 @@ const confusingPairs: ConfusingPair[] = [
 ];
 
 function classificationLabel(value: PairClassification) {
-  if (value === 'accurate') return 'Sebutan Tepat';
-  if (value === 'inaccurate') return 'Sebutan Kurang Tepat';
+  if (value === 'accurate') return 'Sebutan Sepadan';
+  if (value === 'inaccurate') return 'Sebutan Kurang Sepadan';
   return 'Tidak Dinilai';
 }
 
@@ -496,7 +496,7 @@ export default function KeliruRoute({
 
     const timeout = window.setTimeout(() => {
       abort.abort();
-    }, 60000);
+    }, 120000);
 
     timeoutRef.current = timeout;
 
@@ -543,8 +543,8 @@ export default function KeliruRoute({
             score: result.score,
             status:
               result.classification === 'accurate'
-                ? 'Kedua-dua Sebutan Tepat'
-                : 'Perlu Latihan Lanjut',
+                ? 'Sebutan Sepadan'
+                : 'Sebutan Kurang Sepadan',
             detail:
               `${pair.left.label}: ${result.left.score}%. ` +
               `${pair.right.label}: ${result.right.score}%. ` +
@@ -933,7 +933,7 @@ export default function KeliruRoute({
           )}
 
           <p className="text-[8.5px] text-slate-500 text-center">
-            Penilaian prototaip AI, bukan pengesahan guru tajwid.
+            Penilaian ini merupakan anggaran AI berdasarkan rakaman suara. Ketepatan makhraj belum disahkan melalui kajian validasi dan tidak menggantikan bimbingan guru tajwid.
           </p>
         </div>
       </div>
@@ -973,7 +973,7 @@ export default function KeliruRoute({
               </h3>
 
               <div className="text-[10px] text-slate-500">
-                Markah Keseluruhan
+                Anggaran Penilaian AI
               </div>
 
               <div className="text-3xl font-black text-purple-700">
@@ -986,9 +986,9 @@ export default function KeliruRoute({
                 className={`inline-block px-3 py-0.5 rounded-full border text-[10px] font-bold ${classificationStyle(assessment.classification)}`}
               >
                 {assessment.classification === 'accurate'
-                  ? 'Kedua-dua Sebutan Tepat'
+                  ? 'Sebutan Sepadan'
                   : assessment.classification === 'inaccurate'
-                    ? 'Perlu Latihan Lanjut'
+                    ? 'Sebutan Kurang Sepadan'
                     : 'Tidak Dinilai'}
               </span>
             </div>

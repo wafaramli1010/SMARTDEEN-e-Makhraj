@@ -2,36 +2,174 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import {
   normalizeArabicLetter,
   reconcilePairAssessment,
 } from "./pairAssessment.mjs";
+import {
+  buildSemakReferencePrompt,
+  buildSemakReferenceGeminiRequest,
+  generateSemakReferenceAssessment,
+  getSemakReference,
+  readSemakReferenceAssets,
+  ReferenceAudioUnavailableError,
+} from "./semakReference.mjs";
+import {
+  createSemakDebugLogger,
+  createSemakRequestId,
+  isSemakDebugEnabled,
+} from "./semakDebug.mjs";
 
 dotenv.config({ path: ".env.local" });
+dotenv.config({ path: ".env" });
 
 const app = express();
-const PORT = 3001;
-const HOST = "127.0.0.1";
+const PORT = Number(process.env.PORT) || 3001;
+const isProduction =
+  process.env.NODE_ENV === "production" ||
+  process.env.RENDER === "true";
+const semakDebugEnabled =
+  isSemakDebugEnabled({ isProduction });
+const assessmentDisclaimer =
+  "Penilaian ini merupakan anggaran AI berdasarkan rakaman suara. " +
+  "Ketepatan makhraj belum disahkan melalui kajian validasi dan " +
+  "tidak menggantikan bimbingan guru tajwid.";
+const HOST =
+  process.env.HOST ||
+  (isProduction ? "0.0.0.0" : "127.0.0.1");
 
 const apiKey = process.env.GEMINI_API_KEY;
+const firebaseProjectId =
+  process.env.FIREBASE_PROJECT_ID ||
+  process.env.VITE_FIREBASE_PROJECT_ID;
 
 if (!apiKey) {
   console.error("GEMINI_API_KEY tidak dijumpai.");
   process.exit(1);
 }
 
+if (!firebaseProjectId) {
+  console.error("FIREBASE_PROJECT_ID tidak dijumpai.");
+  process.exit(1);
+}
+
 const ai = new GoogleGenAI({ apiKey });
+const firebaseApp = initializeApp({ projectId: firebaseProjectId });
+const firebaseAuth = getAuth(firebaseApp);
+
+app.set("trust proxy", 1);
+
+const allowedOrigins = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost",
+  "https://localhost",
+  "capacitor://localhost",
+  "ionic://localhost",
+]);
+
+for (const origin of (process.env.CORS_ORIGINS ?? "").split(",")) {
+  const normalizedOrigin = origin.trim();
+  if (normalizedOrigin) {
+    allowedOrigins.add(normalizedOrigin);
+  }
+}
 
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-    ],
+    origin: (origin, callback) => {
+      callback(null, !origin || allowedOrigins.has(origin));
+    },
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
 app.use(express.json({ limit: "10mb" }));
+
+const rateLimitMessage =
+  "Had permintaan telah dicapai. Sila cuba lagi sebentar.";
+
+const createLimiter = ({
+  windowMs,
+  limit,
+  keyGenerator,
+}) =>
+  rateLimit({
+    windowMs,
+    limit,
+    keyGenerator,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        success: false,
+        message: rateLimitMessage,
+      });
+    },
+  });
+
+const ipMinuteLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? "unknown"),
+});
+
+const ipDailyLimiter = createLimiter({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 100,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? "unknown"),
+});
+
+const audioUidMinuteLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyGenerator: (req) => req.firebaseUid,
+});
+
+const pairUidMinuteLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 5,
+  keyGenerator: (req) => req.firebaseUid,
+});
+
+const audioUidDailyLimiter = createLimiter({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 50,
+  keyGenerator: (req) => req.firebaseUid,
+});
+
+const pairUidDailyLimiter = createLimiter({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 25,
+  keyGenerator: (req) => req.firebaseUid,
+});
+
+async function requireFirebaseAuth(req, res, next) {
+  const authorization = req.get("authorization");
+  const match = authorization?.match(/^Bearer (.+)$/i);
+
+  if (!match) {
+    return res.status(401).json({
+      success: false,
+      message: "Token Firebase diperlukan.",
+    });
+  }
+
+  try {
+    const decodedToken = await firebaseAuth.verifyIdToken(match[1]);
+    req.firebaseUid = decodedToken.uid;
+    next();
+  } catch {
+    return res.status(401).json({
+      success: false,
+      message: "Token Firebase tidak sah atau telah tamat tempoh.",
+    });
+  }
+}
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -41,7 +179,15 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.get("/api/models", async (req, res) => {
+app.get("/api/models", (req, res, next) => {
+  if (isProduction) {
+    return res.status(404).json({
+      success: false,
+      message: "Endpoint tidak tersedia.",
+    });
+  }
+  return requireFirebaseAuth(req, res, next);
+}, async (req, res) => {
   try {
     const pager = await ai.models.list();
     const models = [];
@@ -67,13 +213,21 @@ app.get("/api/models", async (req, res) => {
     });
   }
 });
-app.post("/api/assess-audio", async (req, res) => {
+app.post(
+  "/api/assess-audio",
+  ipMinuteLimiter,
+  ipDailyLimiter,
+  requireFirebaseAuth,
+  audioUidMinuteLimiter,
+  audioUidDailyLimiter,
+  async (req, res) => {
   const {
     audioBase64,
     mimeType,
     module,
     target,
     guidance = "",
+    referenceId,
   } = req.body ?? {};
 
   const allowedModules = ["semak", "keliru", "fatihah"];
@@ -98,7 +252,10 @@ app.post("/api/assess-audio", async (req, res) => {
     !target.trim() ||
     target.length > 2000 ||
     typeof guidance !== "string" ||
-    guidance.length > 4000
+    guidance.length > 4000 ||
+    (module === "semak" &&
+      typeof referenceId !== "string") ||
+    (module !== "semak" && referenceId !== undefined)
   ) {
     return res.status(400).json({
       success: false,
@@ -106,13 +263,32 @@ app.post("/api/assess-audio", async (req, res) => {
     });
   }
 
+  let semakReference = null;
+  let semakDebug = null;
+
+  if (module === "semak") {
+    try {
+      semakReference = getSemakReference(referenceId, target);
+    } catch {
+      return res.status(400).json({
+        success: false,
+        message: "Data audio atau sasaran tidak sah.",
+      });
+    }
+
+    semakDebug = createSemakDebugLogger({
+      enabled: semakDebugEnabled,
+      requestId: createSemakRequestId(),
+    });
+  }
+
   const moduleInstructions = {
     semak:
-      "Nilai bunyi huruf sasaran dan ciri sebutannya.",
+      "Nilai bunyi sebenar huruf sasaran dan ciri makhraj serta sifatnya.",
     keliru:
-      "Periksa sama ada bunyi sasaran keliru dengan huruf lain.",
+      "Nilai ciri bunyi sebenar dan bezakan makhraj sasaran daripada huruf lain.",
     fatihah:
-      "Periksa bacaan ayat, kalimah tertinggal dan kesalahan sebutan yang ketara.",
+      "Periksa bacaan ayat, kalimah tertinggal dan kesalahan sebutan yang ketara. Jangan menganggap ayat betul hanya kerana perkataan dapat dikenali.",
   };
 
   const prompt = `
@@ -128,6 +304,17 @@ Tugas: ${moduleInstructions[module]}
 Dengar audio sebenar sebelum membuat penilaian.
 Jangan menganggap pengguna menyebut sasaran dengan betul
 hanya kerana sasaran diberikan dalam arahan.
+
+Nilai ciri bunyi yang benar-benar didengar:
+- bunyi vokal atau konsonan yang jelas
+- perbezaan makhraj dan sifat yang dapat didengar
+- kesesuaian dengan panduan sasaran
+
+Padanan nama huruf atau pengenalan identiti huruf
+bukan bukti bahawa makhrajnya tepat.
+Jika rakaman hanya menyebut nama huruf, hanya mengandungi
+identiti huruf tanpa ciri bunyi yang cukup, atau bukti
+makhraj tidak jelas, gunakan "not-evaluated" dan score null.
 
 Jika audio senyap, hanya hingar, terlalu lemah,
 tidak jelas atau tidak dapat dinilai:
@@ -152,6 +339,7 @@ Pulangkan JSON sahaja:
 {
   "score": null,
   "classification": "not-evaluated",
+  "evidence": "Ciri bunyi yang benar-benar didengar",
   "feedback": "Maklum balas",
   "suggestion": "Cadangan penambahbaikan"
 }
@@ -161,29 +349,80 @@ bukan pengesahan ketepatan makhraj oleh guru tajwid.
 `;
 
   try {
-    const response = await generateWithRetry({
-      model: "gemini-3.5-flash-lite",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType,
-                data: audioBase64,
-              },
-            },
-          ],
+    let response;
+
+    if (module === "semak") {
+      const referenceAssets =
+        await readSemakReferenceAssets(semakReference);
+
+      const request =
+        buildSemakReferenceGeminiRequest({
+          prompt: buildSemakReferencePrompt(target, guidance),
+          userAudio: {
+            mimeType,
+            audioBase64,
+          },
+          correctAudio: {
+            audioBase64:
+              referenceAssets.correctAudioBase64,
+          },
+          wrongAudio: {
+            audioBase64:
+              referenceAssets.wrongAudioBase64,
+          },
+        });
+
+      semakDebug.logRequest({
+        referenceId,
+        target,
+        request,
+        userAudio: {
+          mimeType,
+          audioBase64,
         },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-      },
-    });
+        correctAudio: {
+          audioBase64:
+            referenceAssets.correctAudioBase64,
+        },
+        wrongAudio: {
+          audioBase64:
+            referenceAssets.wrongAudioBase64,
+        },
+      });
+
+      response = await generateSemakReferenceAssessment({
+        generateWithRetry,
+        request,
+      });
+    } else {
+      response = await generateWithRetry({
+        model: "gemini-3.5-flash-lite",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: audioBase64,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseMimeType: "application/json",
+          temperature: 0.1,
+        },
+      });
+    }
 
     const result = JSON.parse(response.text ?? "{}");
+
+    if (module === "semak") {
+      semakDebug.logRawResponse(result);
+    }
 
     const validClassification = [
       "accurate",
@@ -198,6 +437,12 @@ bukan pengesahan ketepatan makhraj oleh guru tajwid.
           result.score >= 0 &&
           result.score <= 100;
 
+    const evidence =
+      typeof result.evidence === "string"
+        ? result.evidence.trim()
+        : "";
+    result.evidence = evidence;
+
     if (
       !validClassification ||
       !validScore ||
@@ -207,24 +452,53 @@ bukan pengesahan ketepatan makhraj oleh guru tajwid.
       throw new Error("Respons penilaian tidak sah.");
     }
 
+    if (
+      result.classification !== "not-evaluated" &&
+      evidence.length < 10
+    ) {
+      result.score = null;
+      result.classification = "not-evaluated";
+      result.evidence = "";
+      result.feedback =
+        "Bukti audio tidak mencukupi untuk menilai makhraj.";
+      result.suggestion =
+        "Rakam semula bunyi huruf secara terasing dan jelas.";
+    }
+
+    if (module === "semak") {
+      semakDebug.logFinalDecision(result);
+    }
+
     return res.json({
       success: true,
       source: "gemini-audio",
       model: "gemini-3.5-flash-lite",
       score: result.score,
       classification: result.classification,
+      evidence: result.evidence,
       feedback: result.feedback,
       suggestion: result.suggestion,
-      disclaimer:
-        "Penilaian prototaip AI, bukan pengesahan guru tajwid.",
+      disclaimer: assessmentDisclaimer,
     });
   } catch (error) {
+    if (error instanceof ReferenceAudioUnavailableError) {
+      console.error(
+        "Audio rujukan Semak Kendiri tidak tersedia."
+      );
+
+      return res.status(502).json({
+        success: false,
+        message:
+          "Audio rujukan Semak Kendiri tidak tersedia.",
+      });
+    }
+
     console.error(
       "Analisis Gemini gagal:",
       error.status ?? "unknown"
     );
 
-    return res.status(502).json({
+    return res.status(error.status === 504 ? 504 : 502).json({
       success: false,
       message: "Analisis Gemini tidak dapat diselesaikan.",
       status: error.status ?? null,
@@ -262,6 +536,12 @@ Arahan penting:
 - Jika terdapat bunyi tetapi huruf tidak dapat
   dikenal pasti, gunakan "uncertain".
 - Jika huruf dapat dikenal pasti, gunakan "recognized".
+- Pengenalan identiti huruf bukan bukti ketepatan makhraj.
+- Jangan menilai makhraj tepat hanya kerana identiti
+  huruf sepadan dengan sasaran.
+- Nama huruf boleh dikenali untuk identiti, tetapi
+  status "recognized" kerana nama sahaja tidak boleh
+  digunakan sebagai bukti ketepatan makhraj.
 - Jangan mendakwa kedudukan lidah atau kerongkong
   dapat dipastikan daripada audio sahaja.
 
@@ -356,7 +636,14 @@ Pulangkan JSON sahaja:
   return result;
 }
 
-app.post("/api/assess-pair", async (req, res) => {
+app.post(
+  "/api/assess-pair",
+  ipMinuteLimiter,
+  ipDailyLimiter,
+  requireFirebaseAuth,
+  pairUidMinuteLimiter,
+  pairUidDailyLimiter,
+  async (req, res) => {
   const { left, right, guidance = "" } = req.body ?? {};
 
   const allowedMimeTypes = [
@@ -389,7 +676,8 @@ app.post("/api/assess-pair", async (req, res) => {
     return res.status(400).json({
       success: false,
       message: "Data pasangan rakaman tidak sah.",
-    });
+      }
+    );
   }
 
   const prompt = `
@@ -406,6 +694,10 @@ ${guidance}
 
 Dengar kedua-dua rakaman secara berasingan.
 Nilai setiap rakaman berdasarkan huruf sasarannya.
+
+Nilai ciri bunyi yang benar-benar didengar, bukan sekadar
+identiti atau nama huruf. Padanan identiti bukan bukti
+bahawa makhraj atau sifat sebutan tepat.
 
 Bandingkan perbezaan bunyi kedua-dua huruf,
 termasuk ciri makhraj dan sifat yang boleh didengar.
@@ -425,10 +717,10 @@ Jika salah satu rakaman tidak dapat dinilai,
 jelaskan bahawa perbandingan belum lengkap.
 
 Jika pengguna menyebut nama huruf sasaran, nilai identiti
-nama itu berdasarkan keseluruhan sebutan. Alif (ا) dan
-Hamzah (ء) ialah huruf berasingan; jangan menganggap bunyi
-glotal pada awal nama "Alif" sebagai bukti bahawa sasaran
-sebenarnya Hamzah. Jika nama atau identiti tidak jelas,
+nama itu berdasarkan keseluruhan sebutan, tetapi jangan
+gunakan nama itu sebagai bukti makhraj tepat. Alif (ا)
+dan Hamzah (ء) ialah huruf berasingan. Jika rakaman hanya
+menyebut nama huruf atau bukti ciri bunyi tidak mencukupi,
 gunakan "not-evaluated".
 
 Gunakan klasifikasi:
@@ -443,12 +735,14 @@ Pulangkan JSON sahaja dengan struktur berikut:
   "left": {
     "score": null,
     "classification": "not-evaluated",
+    "evidence": "Ciri bunyi yang benar-benar didengar",
     "feedback": "",
     "suggestion": ""
   },
   "right": {
     "score": null,
     "classification": "not-evaluated",
+    "evidence": "Ciri bunyi yang benar-benar didengar",
     "feedback": "",
     "suggestion": ""
   },
@@ -487,7 +781,9 @@ HASIL PENGECAMAN AUDIO TANPA SASARAN:
 ${JSON.stringify(blindResult)}
 
 Gunakan hasil pengecaman ini sebagai bukti tambahan,
-bukan sebagai fakta yang pasti.
+bukan sebagai fakta yang pasti dan bukan bukti ketepatan
+makhraj. Pengenalan identiti sahaja tidak boleh menghasilkan
+classification "accurate".
 
 Jika huruf yang dikenal pasti berbeza daripada sasaran,
 periksa semula audio dan nilai ketidakpadanan tersebut.
@@ -499,8 +795,9 @@ Jika bukti bercanggah atau tidak mencukupi,
 gunakan not-evaluated dan score null.
 
 Jika huruf sepadan, teruskan menilai ciri bunyi
-yang boleh didengar. Jangan memberikan markah
-100 secara automatik.
+yang boleh didengar. Jika bukti makhraj tidak cukup,
+gunakan not-evaluated dan score null.
+Jangan memberikan markah 100 secara automatik.
 `,
 },
 
@@ -553,6 +850,26 @@ yang boleh didengar. Jangan memberikan markah
       typeof result.suggestion !== "string"
     ) {
       throw new Error("Respons perbandingan tidak sah.");
+    }
+
+    for (const item of [result.left, result.right]) {
+      item.evidence =
+        typeof item.evidence === "string"
+          ? item.evidence.trim()
+          : "";
+
+      if (
+        item.classification !== "not-evaluated" &&
+        item.evidence.trim().length < 10
+      ) {
+        item.score = null;
+        item.classification = "not-evaluated";
+        item.evidence = "";
+        item.feedback =
+          "Bukti audio tidak mencukupi untuk menilai makhraj.";
+        item.suggestion =
+          "Rakam semula bunyi huruf secara terasing dan jelas.";
+      }
     }
 
     result.left = reconcilePairAssessment(
@@ -613,8 +930,7 @@ yang boleh didengar. Jangan memberikan markah
       suggestion: canCompare
         ? result.suggestion
         : "Rakam semula huruf yang tidak dapat dinilai.",
-      disclaimer:
-        "Penilaian prototaip AI, bukan pengesahan guru tajwid.",
+      disclaimer: assessmentDisclaimer,
     });
   } catch (error) {
     console.error("Analisis pasangan Gemini gagal:", {
@@ -624,7 +940,7 @@ yang boleh didengar. Jangan memberikan markah
     .replaceAll(apiKey, "[REDACTED]"),
 });
 
-    return res.status(502).json({
+    return res.status(error.status === 504 ? 504 : 502).json({
       success: false,
       message: "Analisis pasangan huruf tidak dapat diselesaikan.",
       status: error.status ?? null,
@@ -638,13 +954,47 @@ app.listen(PORT, HOST, () => {
   console.log("API key telah dimuatkan.");
 });
 async function generateWithRetry(options) {
+  const overallDeadline =
+    Date.now() + 50 * 1000;
+
   for (let attempt = 1; attempt <= 3; attempt++) {
+    const remainingMs = overallDeadline - Date.now();
+    if (remainingMs <= 0) {
+      const timeoutError = new Error(
+        "Masa permintaan Gemini telah tamat."
+      );
+      timeoutError.status = 504;
+      throw timeoutError;
+    }
+
+    const controller = new AbortController();
+    const attemptTimeoutMs = Math.min(25 * 1000, remainingMs);
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      attemptTimeoutMs
+    );
+
     try {
-      return await ai.models.generateContent(options);
+      return await ai.models.generateContent({
+        ...options,
+        config: {
+          ...options.config,
+          abortSignal: controller.signal,
+        },
+      });
     } catch (error) {
+      if (controller.signal.aborted) {
+        const timeoutError = new Error(
+          "Masa permintaan Gemini telah tamat."
+        );
+        timeoutError.status = 504;
+        throw timeoutError;
+      }
       if (Number(error?.status ?? error?.code) !== 503 || attempt === 3) throw error;
       console.log("Gemini 503: Percubaan semula " + attempt);
       await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 }

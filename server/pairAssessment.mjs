@@ -25,17 +25,11 @@ export function reconcilePairAssessment(blind, assessed, target) {
   const expected = normalizeArabicLetter(target);
   const detected = normalizeArabicLetter(blind.recognizedLetter);
   const targetName = normalizeLetterName(extractTargetName(target));
-  const isExplicitAlifNameRecognition =
-    expected === '\u0627' &&
-    detected === '\u0623' &&
-    blind.recognitionKind === 'letter-name' &&
-    targetName === 'alif' &&
-    normalizeLetterName(blind.spokenName) === 'alif';
-
   if (blind.status !== 'recognized') {
     return {
       score: null,
       classification: 'not-evaluated',
+      evidence: '',
       feedback:
         blind.status === 'no-speech'
           ? 'Tiada sebutan yang jelas dikesan dalam rakaman.'
@@ -43,6 +37,17 @@ export function reconcilePairAssessment(blind, assessed, target) {
       suggestion: `Rakam semula sebutan ${target} dengan jelas.`,
     };
   }
+
+  const isExplicitAlifNameRecognition =
+    expected === '\u0627' &&
+    detected === '\u0623' &&
+    blind.recognitionKind === 'letter-name' &&
+    targetName === 'alif' &&
+    normalizeLetterName(blind.spokenName) === 'alif';
+
+  const isNameOnlyRecognition =
+    blind.recognitionKind === 'letter-name' ||
+    isExplicitAlifNameRecognition;
 
   if (detected !== expected && !isExplicitAlifNameRecognition) {
     const feedback =
@@ -58,6 +63,7 @@ export function reconcilePairAssessment(blind, assessed, target) {
       return {
         score: assessed.score,
         classification: 'inaccurate',
+        evidence: assessed.evidence ?? '',
         feedback,
         suggestion,
       };
@@ -66,10 +72,26 @@ export function reconcilePairAssessment(blind, assessed, target) {
     return {
       score: null,
       classification: 'not-evaluated',
+      evidence: '',
       feedback:
         feedback +
         ' Kedua-dua kaedah AI memberikan penilaian yang bercanggah.',
       suggestion,
+    };
+  }
+
+  if (
+    isNameOnlyRecognition &&
+    assessed.classification === 'accurate'
+  ) {
+    return {
+      score: null,
+      classification: 'not-evaluated',
+      evidence: '',
+      feedback:
+        'Rakaman hanya menunjukkan nama huruf, bukan bukti ' +
+        'bahawa makhrajnya tepat.',
+      suggestion: `Rakam semula bunyi ${target} secara terasing.`,
     };
   }
 

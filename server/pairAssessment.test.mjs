@@ -8,6 +8,7 @@ import {
 const accurate = {
   score: 85,
   classification: 'accurate',
+  evidence: 'Bunyi konsonan jelas dan sepadan dengan panduan.',
   feedback: 'Sebutan sepadan.',
   suggestion: 'Teruskan latihan.',
 };
@@ -18,7 +19,7 @@ test('keeps bare Alif and Hamzah spellings distinct during normalization', () =>
   assert.equal(normalizeArabicLetter('\u0627\u064e\u0640'), '\u0627');
 });
 
-test('accepts explicit spoken name Alif for the Alif identity only', () => {
+test('does not treat an explicit spoken name Alif as makhraj evidence', () => {
   const result = reconcilePairAssessment(
     {
       status: 'recognized',
@@ -30,8 +31,8 @@ test('accepts explicit spoken name Alif for the Alif identity only', () => {
     '\u0627 (Alif)',
   );
 
-  assert.equal(result.classification, 'accurate');
-  assert.equal(result.score, 85);
+  assert.equal(result.classification, 'not-evaluated');
+  assert.equal(result.score, null);
 });
 
 test('does not equate a Hamzah name with the Alif target', () => {

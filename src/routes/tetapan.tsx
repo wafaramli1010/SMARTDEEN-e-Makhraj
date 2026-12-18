@@ -5,6 +5,20 @@ interface TetapanProps {
   onBack?: () => void;
 }
 
+function YouTubeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8Z" />
+      <path d="m9.6 15.6 6.3-3.6-6.3-3.6v7.2Z" fill="white" />
+    </svg>
+  );
+}
+
 export default function TetapanRoute({ onBack }: TetapanProps) {
   return (
     <div className="min-h-full bg-[#f8f3fc] text-slate-800 p-4 space-y-3 select-none relative pb-6 overflow-hidden font-sans">
@@ -90,6 +104,41 @@ export default function TetapanRoute({ onBack }: TetapanProps) {
                 <li>Panduan Tajwid Makhraj &amp; Sifat Huruf Hijaiyah</li>
                 <li>Klip Pembelajaran Audio Huruf Hijaiyah</li>
               </ul>
+
+              <div className="space-y-2 pt-1">
+                <div className="bg-white/80 border border-purple-100 rounded-xl p-2.5 flex items-start gap-2">
+                  <YouTubeIcon className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <h4 className="text-[10px] font-black text-slate-800 leading-snug">
+                      Learn Surah Al-Fatihah with Dr. Ayman Suwayd
+                    </h4>
+                    <p className="text-[9px] text-slate-600 font-medium leading-snug">
+                      Platform: YouTube
+                    </p>
+                    <p className="text-[9px] text-slate-600 font-medium leading-snug">
+                      Saluran: Al Furkan
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white/80 border border-purple-100 rounded-xl p-2.5 flex items-start gap-2">
+                  <YouTubeIcon className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <h4 className="text-[10px] font-black text-slate-800 leading-snug">
+                      Cara Menyebut Huruf Hijaiyah dengan Betul
+                    </h4>
+                    <p className="text-[9px] text-slate-600 font-medium leading-snug">
+                      Pengajar: Ustaz Sabri
+                    </p>
+                    <p className="text-[9px] text-slate-600 font-medium leading-snug">
+                      Saluran YouTube: MTSFAZ Studio
+                    </p>
+                    <p className="text-[9px] text-slate-600 font-medium leading-snug">
+                      Institusi: Maahad Tahfiz Sains Fatimah Az-Zahrah
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="bg-purple-50/60 border border-purple-100 rounded-2xl p-3 space-y-1">

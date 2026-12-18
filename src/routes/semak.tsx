@@ -74,7 +74,7 @@ const semuaHurufHijaiyah: HurufItem[] = [
   { id: 'jim', char: 'ج', name: 'Jim', makhraj: 'Tengah Lidah & Langit-Langit Atas', guide: 'Tekan tengah lidah ke langit-langit atas dengan jelas dan mantap.', audioSrc: '/media/rujukan/huruf/betul/jim.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/jim salah.mp3' },
   { id: 'ha-pedas', char: 'ح', name: 'Ha (Pedas)', makhraj: 'Tengah Kerongkong (Wastul Halq)', guide: 'Keluarkan nafas bersih dan halus dari tengah tekak tanpa bunyi berkahak.', audioSrc: '/media/rujukan/huruf/betul/ha (pedas).mp3', errorAudioSrc: '/media/rujukan/huruf/salah/ha (pedas) salah.mp3' },
   { id: 'kha', char: 'خ', name: 'Kha', makhraj: 'Pangkal Kerongkong (Adnal Halq)', guide: 'Sebut dengan tebal (isti’la) dan geseran di bahagian atas kerongkong.', audioSrc: '/media/rujukan/huruf/betul/kha.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/kha salah.mp3' },
-  { id: 'dal', char: 'د', name: 'Dal', makhraj: 'Hujung Lidah & Gusi Gigi Kacip Atas', guide: 'Tekan hujung lidah pada gusi atas dengan jelas dan lantunan qalqalah yang terkawal.', audioSrc: '/media/rujukan/huruf/betul/dal.mp3', errorAudioSrc: undefined },
+  { id: 'dal', char: 'د', name: 'Dal', makhraj: 'Hujung Lidah & Gusi Gigi Kacip Atas', guide: 'Tekan hujung lidah pada gusi atas dengan jelas dan lantunan qalqalah yang terkawal.', audioSrc: '/media/rujukan/huruf/betul/dal.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/dal salah.mp3' },
   { id: 'dhal', char: 'ذ', name: 'Dzal', makhraj: 'Hujung Lidah & Hujung Gigi Kacip Atas', guide: 'Hujung lidah menyentuh hujung gigi kacip atas secara lembut dan bersuara.', audioSrc: '/media/rujukan/huruf/betul/dzal.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/dzal salah.mp3' },
   { id: 'ra', char: 'ر', name: 'Ra', makhraj: 'Hujung Lidah & Gusi Depan', guide: 'Getarkan hujung lidah sekali sahaja secara ringan dan perhatikan hukum tebal atau nipis.', audioSrc: '/media/rujukan/huruf/betul/ra.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/ra salah.mp3' },
   { id: 'zai', char: 'ز', name: 'Zai', makhraj: 'Hujung Lidah & Gigi Kacip Bawah', guide: 'Hasilkan bunyi desiran (safir) yang jelas dan bersuara dari hujung lidah.', audioSrc: '/media/rujukan/huruf/betul/zai.mp3', errorAudioSrc: '/media/rujukan/huruf/salah/zai salah.mp3' },
@@ -330,13 +330,14 @@ export default function SemakRoute({ userId, onBack, onNavigateToSettings }: Sem
         const abort = new AbortController();
         assessmentAbortRef.current = abort;
         setIsAssessing(true);
-        const timeout = window.setTimeout(() => abort.abort(), 45000);
+        const timeout = window.setTimeout(() => abort.abort(), 90000);
         void (async () => {
           try {
             const ai = await assessAudioWithGemini({
               recording: result, module: 'semak',
               target: `${targetHuruf.char} (${targetHuruf.name})`,
               guidance: `${targetHuruf.makhraj}. ${targetHuruf.guide}`,
+              referenceId: targetHuruf.id,
               signal: abort.signal,
             });
             if (sessionId !== recordingSessionIdRef.current) return;
@@ -352,8 +353,8 @@ export default function SemakRoute({ userId, onBack, onNavigateToSettings }: Sem
       score: ai.score,
       status:
         ai.classification === 'accurate'
-          ? 'Sebutan Tepat'
-          : 'Sebutan Kurang Tepat',
+          ? 'Sebutan Sepadan'
+          : 'Sebutan Kurang Sepadan',
       detail: `${ai.feedback} Cadangan: ${ai.suggestion}`,
     });
   } catch (saveError) {
@@ -362,8 +363,8 @@ export default function SemakRoute({ userId, onBack, onNavigateToSettings }: Sem
   }
 }
             setResultData({ ...base,
-              status: ai.classification === 'accurate' ? 'Sebutan Tepat' :
-                ai.classification === 'inaccurate' ? 'Sebutan Kurang Tepat' : 'Tidak Dinilai',
+              status: ai.classification === 'accurate' ? 'Sebutan Sepadan' :
+                ai.classification === 'inaccurate' ? 'Sebutan Kurang Sepadan' : 'Tidak Dinilai',
               feedback: ai.feedback,
             });
             setShowResultModal(true);
@@ -680,7 +681,7 @@ export default function SemakRoute({ userId, onBack, onNavigateToSettings }: Sem
 
             {assessment && (
               <div className="bg-purple-50 rounded-2xl p-3 space-y-1">
-                <div className="text-xs font-bold text-purple-700">Markah Penilaian AI</div>
+                <div className="text-xs font-bold text-purple-700">Anggaran Penilaian AI</div>
                 <div className="text-3xl font-black text-purple-900">{assessment.score === null ? '—' : `${Math.round(assessment.score)}%`}</div>
               </div>
             )}

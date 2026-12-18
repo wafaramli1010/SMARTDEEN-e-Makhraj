@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "909711671923",
+    "project_id": "e-makhraj-c172a",
+    "storage_bucket": "e-makhraj-c172a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:909711671923:android:5a9445664deffb152c2006",
+        "android_client_info": {
+          "package_name": "com.iasdo.e_Makhraj"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "909711671923-vfci2dpcctvnj0vmned718v222c2ujr5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.iasdo.e_Makhraj",
+            "certificate_hash": "1a08e1ec962f2cfda99df094d14eafd819c82fc8"
+          }
+        },
+        {
+          "client_id": "909711671923-63v004cmu8q6a4a9q24veompdm96rvll.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgihuHmsg4YonQxolPcII4QiR-no_ie0I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "909711671923-63v004cmu8q6a4a9q24veompdm96rvll.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

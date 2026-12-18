@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { auth } from './firebase';
+import {
+  isAndroidNativeApp,
+  signOutNativeGoogle,
+} from './lib/nativeGoogleAuth';
 import AuthRoute from './routes/auth';
 
 import IndexRoute from './routes/index';
@@ -63,6 +67,10 @@ export default function App() {
 
   const handleLogout = async () => {
     setAuthError('');
+    const usedGoogleProvider = auth.currentUser?.providerData.some(
+      (provider) => provider.providerId === 'google.com',
+    ) ?? false;
+
     try {
       await signOut(auth);
     } catch (error) {
@@ -71,12 +79,26 @@ export default function App() {
       return;
     }
 
+    let nativeGoogleSignOutFailed = false;
+    if (usedGoogleProvider && isAndroidNativeApp()) {
+      try {
+        await signOutNativeGoogle();
+      } catch (error) {
+        console.error('Native Google sign-out failed:', error);
+        nativeGoogleSignOutFailed = true;
+      }
+    }
+
     localStorage.removeItem('emakhraj_user');
     localStorage.removeItem('emakhraj_session');
     localStorage.removeItem('isLoggedIn');
     sessionStorage.removeItem('emakhraj_session');
     setPreviousPath('/');
     setCurrentPath('/');
+
+    if (nativeGoogleSignOutFailed) {
+      setAuthError('Sesi Google pada peranti tidak dapat dibersihkan sepenuhnya.');
+    }
   };
 
   if (!authReady) {

@@ -52,7 +52,7 @@ const ITALIC_TERMS = [
 const rujukanAudioFatihah: Record<number, AudioRujukanItem> = {
   1: {
     correctSrc: '/media/ayat 1.mp3',
-    errorSrc: '/media/rujukan/ayat/ayat 1 salah.mp3',
+    errorSrc: '/media/rujukan/ayat/ayat 1 salah .mp3',
     targetProfile: { minActiveRatio: 0.25, idealEnergy: 38, lowBandRatio: 0.45 },
   },
   2: {
@@ -398,7 +398,7 @@ export default function FatihahRoute({
 
         const timeout = window.setTimeout(
           () => controller.abort(),
-          90000
+          120000
         );
 
         try {
@@ -780,7 +780,7 @@ export default function FatihahRoute({
               </span>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl py-2 px-2">
-                  <span className="text-[10px] font-bold text-emerald-700 block">Anggaran Skor AI</span>
+                  <span className="text-[10px] font-bold text-emerald-700 block">Anggaran Penilaian AI</span>
 <span className="text-xl font-black text-emerald-800">
   {scoreResult.score === null ? '—' : `${scoreResult.score}%`}
 </span>
@@ -823,7 +823,7 @@ export default function FatihahRoute({
 )}
 
 <p className="text-[10px] text-slate-500">
-  Penilaian prototaip AI, bukan pengesahan guru tajwid.
+  Penilaian ini merupakan anggaran AI berdasarkan rakaman suara. Ketepatan makhraj belum disahkan melalui kajian validasi dan tidak menggantikan bimbingan guru tajwid.
 </p>
 
             <button

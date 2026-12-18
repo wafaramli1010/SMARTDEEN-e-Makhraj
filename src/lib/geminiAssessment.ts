@@ -1,36 +1,34 @@
 import type { RecordedAudioResult } from './audioEngine';
+import {
+  isValidAssessmentResponse,
+  type AssessmentClassification,
+  type AssessmentResponseShape,
+} from './assessmentResponse';
+import {
+  getFirebaseIdToken,
+  getGeminiApiUrl,
+} from './geminiApi';
 
 export type AssessmentModule =
   | 'semak'
   | 'keliru'
   | 'fatihah';
 
-export type AssessmentClassification =
-  | 'accurate'
-  | 'inaccurate'
-  | 'not-evaluated';
+export type { AssessmentClassification };
 
-export interface GeminiAssessmentResult {
-  success: true;
-  source: string;
-  model: string;
-  score: number | null;
-  classification: AssessmentClassification;
-  feedback: string;
-  suggestion: string;
-  disclaimer: string;
-}
+export type GeminiAssessmentResult =
+  AssessmentResponseShape;
 
 export interface GeminiAssessmentOptions {
   recording: RecordedAudioResult;
   module: AssessmentModule;
   target: string;
   guidance: string;
+  referenceId?: string;
   signal?: AbortSignal;
 }
 
-const API_URL =
-  'http://127.0.0.1:3001/api/assess-audio';
+const API_URL = getGeminiApiUrl('/api/assess-audio');
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -68,6 +66,7 @@ export async function assessAudioWithGemini(
     module,
     target,
     guidance,
+    referenceId,
     signal,
   } = options;
 
@@ -84,10 +83,13 @@ export async function assessAudioWithGemini(
     .trim()
     .toLowerCase();
 
+  const idToken = await getFirebaseIdToken();
+
   const response = await fetch(API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
     },
     body: JSON.stringify({
       audioBase64,
@@ -95,6 +97,7 @@ export async function assessAudioWithGemini(
       module,
       target,
       guidance,
+      referenceId,
     }),
     signal,
   });
@@ -108,28 +111,7 @@ export async function assessAudioWithGemini(
     );
   }
 
-  const validClassification =
-    result.classification === 'accurate' ||
-    result.classification === 'inaccurate' ||
-    result.classification === 'not-evaluated';
-
-  const validScore =
-    result.classification === 'not-evaluated'
-      ? result.score === null
-      : typeof result.score === 'number' &&
-        Number.isFinite(result.score) &&
-        result.score >= 0 &&
-        result.score <= 100;
-
-  if (
-    !validClassification ||
-    !validScore ||
-    typeof result.feedback !== 'string' ||
-    typeof result.suggestion !== 'string' ||
-    typeof result.source !== 'string' ||
-    typeof result.model !== 'string' ||
-    typeof result.disclaimer !== 'string'
-  ) {
+  if (!isValidAssessmentResponse(result)) {
     throw new Error(
       'Respons penilaian AI tidak sah.'
     );
