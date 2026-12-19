@@ -35,6 +35,43 @@ test('does not treat an explicit spoken name Alif as makhraj evidence', () => {
   assert.equal(result.score, null);
 });
 
+test('allows a full letter name when target consonant sound evidence is present', () => {
+  const result = reconcilePairAssessment(
+    {
+      status: 'recognized',
+      recognizedLetter: '\u062a',
+      recognitionKind: 'letter-name-and-sound',
+      spokenName: 'Ta',
+    },
+    accurate,
+    '\u062a (Ta)',
+  );
+
+  assert.equal(result.classification, 'accurate');
+  assert.equal(result.score, 85);
+});
+
+test('keeps a full letter name incomplete when target-aware assessment lacks evidence', () => {
+  const result = reconcilePairAssessment(
+    {
+      status: 'recognized',
+      recognizedLetter: '\u062a',
+      recognitionKind: 'letter-name-and-sound',
+      spokenName: 'Ta',
+    },
+    {
+      score: null,
+      classification: 'not-evaluated',
+      feedback: 'Bukti bunyi tidak mencukupi.',
+      suggestion: 'Rakam semula.',
+    },
+    '\u062a (Ta)',
+  );
+
+  assert.equal(result.classification, 'not-evaluated');
+  assert.equal(result.score, null);
+});
+
 test('does not equate a Hamzah name with the Alif target', () => {
   const result = reconcilePairAssessment(
     {

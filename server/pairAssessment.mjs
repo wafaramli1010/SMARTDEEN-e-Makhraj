@@ -46,8 +46,7 @@ export function reconcilePairAssessment(blind, assessed, target) {
     normalizeLetterName(blind.spokenName) === 'alif';
 
   const isNameOnlyRecognition =
-    blind.recognitionKind === 'letter-name' ||
-    isExplicitAlifNameRecognition;
+    blind.recognitionKind === 'letter-name';
 
   if (detected !== expected && !isExplicitAlifNameRecognition) {
     const feedback =

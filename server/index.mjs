@@ -513,7 +513,8 @@ Dengar rakaman A dan rakaman B secara berasingan.
 
 Anda tidak diberikan huruf sasaran.
 Kenal pasti identiti huruf dengan mendengar keseluruhan sebutan.
-Pengguna mungkin menyebut nama huruf, bukan bunyi huruf secara terasing.
+Pengguna mungkin menyebut nama huruf penuh atau bunyi huruf
+yang berbaris fathah.
 
 Arahan penting:
 - Jangan menganggap kedua-dua rakaman mengandungi
@@ -527,8 +528,15 @@ Arahan penting:
   nama Alif menjadi Hamzah atau menganggap semua bentuk Alif
   dan Hamzah setara. Jika nama "Hamzah" disebut dengan jelas,
   pulangkan identiti ء dan spokenName "Hamzah".
-- Jangan tandakan recognitionKind "letter-name" melainkan
-  nama huruf dapat dikenal pasti daripada keseluruhan rakaman.
+- Jika nama huruf penuh dapat dikenal pasti tetapi bunyi
+  konsonan sasaran tidak dapat dibezakan daripada nama itu,
+  gunakan recognitionKind "letter-name".
+- Jika nama huruf penuh dapat dikenal pasti dan bunyi konsonan
+  sasaran benar-benar didengar dalam sebutan itu, gunakan
+  recognitionKind "letter-name-and-sound".
+- Untuk bunyi huruf berbaris fathah, dengar konsonan utama
+  dan bunyi fathah secara bersama. Jangan menukar identiti
+  kerana bunyi vokal "a" sahaja.
 - Bagi bunyi huruf yang dikenal pasti tanpa nama huruf penuh,
   gunakan recognitionKind "letter-sound" dan spokenName null.
 - Jangan meneka jika bunyi tidak jelas.
@@ -613,7 +621,8 @@ Pulangkan JSON sahaja:
         ? typeof item.recognizedLetter === "string" &&
           /^[ءاأإآبتثجحخدذرزسشصضطظعغفقكلمنهويى]$/.test(item.recognizedLetter) &&
           (
-            item.recognitionKind === "letter-name"
+            item.recognitionKind === "letter-name" ||
+            item.recognitionKind === "letter-name-and-sound"
               ? typeof item.spokenName === "string" &&
                 item.spokenName.trim().length > 0 &&
                 item.spokenName.length <= 40
@@ -716,12 +725,13 @@ dapat dipastikan hanya melalui audio.
 Jika salah satu rakaman tidak dapat dinilai,
 jelaskan bahawa perbandingan belum lengkap.
 
-Jika pengguna menyebut nama huruf sasaran, nilai identiti
-nama itu berdasarkan keseluruhan sebutan, tetapi jangan
-gunakan nama itu sebagai bukti makhraj tepat. Alif (ا)
-dan Hamzah (ء) ialah huruf berasingan. Jika rakaman hanya
-menyebut nama huruf atau bukti ciri bunyi tidak mencukupi,
-gunakan "not-evaluated".
+Jika pengguna menyebut nama huruf sasaran, nilai bunyi
+konsonan sasaran yang benar-benar didengar dalam keseluruhan
+sebutan. Jangan menolak rakaman semata-mata kerana nama penuh
+disebut. Jangan memberikan markah tepat hanya kerana nama
+huruf dikenali. Alif (ا) dan Hamzah (ء) ialah huruf
+berasingan. Jika rakaman hanya menyebut nama huruf atau bukti
+ciri bunyi tidak mencukupi, gunakan "not-evaluated".
 
 Gunakan klasifikasi:
 - accurate
@@ -795,7 +805,8 @@ Jika bukti bercanggah atau tidak mencukupi,
 gunakan not-evaluated dan score null.
 
 Jika huruf sepadan, teruskan menilai ciri bunyi
-yang boleh didengar. Jika bukti makhraj tidak cukup,
+yang boleh didengar, termasuk konsonan pada sebutan
+berbaris fathah. Jika bukti makhraj tidak cukup,
 gunakan not-evaluated dan score null.
 Jangan memberikan markah 100 secara automatik.
 `,
